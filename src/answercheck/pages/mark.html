@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mark answers</title>
+<style>
+:root { --ink: #16243a; --soft: #56647a; --line: #d5dce6; --paper: #fff; --desk: #e9eef4; --right: #14694a; --wrong: #b3161f; --marker: #ffe169; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--desk); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between; align-items: baseline; padding: 20px 32px 12px; width: 100%; max-width: 1240px; margin: 0 auto; }
+header p { margin: 0; color: var(--soft); }
+header strong { color: var(--ink); }
+main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 8px 32px 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: 32px; align-items: start; }
+.sheet { background: var(--paper); border-radius: 4px; padding: 40px 48px; box-shadow: 0 1px 0 var(--line), 0 12px 32px -20px rgb(22 36 58 / .35); }
+h1 { font-size: 1.05rem; font-weight: 600; margin: 0 0 24px; }
+.answer { font: 1.4rem/1.6 Charter, "Bitstream Charter", Cambria, Georgia, serif; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 36em; }
+.earlier { color: var(--soft); margin: 0 0 20px; padding: 0 0 20px; border-bottom: 1px solid var(--line); }
+.earlier p { margin: 0 0 6px; }
+.expect { margin: 32px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
+h2 { font-size: 1rem; margin: 0 0 6px; }
+.expect p, aside p { margin: 0; }
+aside h2 { margin-bottom: 10px; }
+.how { margin: 24px 48px 0; max-width: 60ch; font-size: .95rem; }
+details { border-top: 1px solid #c5cfdc; padding: 10px 0; }
+summary { cursor: pointer; font-weight: 500; }
+details p { white-space: pre-wrap; color: #33425a; margin-top: 8px; font-size: .94rem; max-height: 24rem; overflow: auto; overflow-wrap: anywhere; }
+footer { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--line); }
+footer div { max-width: 1240px; margin: 0 auto; padding: 14px 32px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+button { font: inherit; font-weight: 600; padding: 11px 22px; border-radius: 6px; border: 1.5px solid currentColor; background: none; color: var(--ink); cursor: pointer; }
+button kbd { font: inherit; font-weight: 400; opacity: .75; margin-left: 8px; }
+#right { color: var(--right); } #wrong { color: var(--wrong); }
+#right[aria-pressed=true] { background: var(--right); border-color: var(--right); color: #fff; }
+#wrong[aria-pressed=true] { background: var(--wrong); border-color: var(--wrong); color: #fff; }
+.quiet { border-color: transparent; font-weight: 500; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid #2f6fdb; outline-offset: 2px; }
+.bar { flex: 1 1 10rem; height: 8px; background: var(--desk); border-radius: 4px; overflow: hidden; min-width: 8rem; }
+.bar i { display: block; height: 100%; background: var(--marker); }
+#problem { color: var(--wrong); font-weight: 600; }
+#problem:empty { display: none; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 0 16px 24px; } header, footer div { padding-left: 16px; padding-right: 16px; } .sheet { padding: 24px 20px; } .how { margin: 20px 20px 0; } .answer { font-size: 1.2rem; } button { padding: 10px 14px; } button kbd { display: none; } }
+</style>
+</head>
+<body>
+<header><p><strong id="suite"></strong></p><p id="count" role="status"></p></header>
+<main>
+  <div>
+  <article class="sheet" aria-live="polite">
+    <div class="earlier" id="earlier" hidden></div>
+    <h1 id="ask"></h1>
+    <p class="answer" id="answer"></p>
+    <div class="expect"><h2>A right answer</h2><p id="expect"></p></div>
+  </article>
+  <p class="how">Mark it right if it does what a right answer should, and nothing it states goes beyond or against what it was given. One wrong number makes it wrong. Skip it if you can't tell.</p>
+  </div>
+  <aside>
+    <h2>What the chatbot was given</h2>
+    <div id="given"></div>
+  </aside>
+</main>
+<footer><div>
+  <button id="right" aria-pressed="false">Right<kbd>R</kbd></button>
+  <button id="wrong" aria-pressed="false">Wrong<kbd>W</kbd></button>
+  <button id="back" class="quiet">Back</button>
+  <button id="skip" class="quiet">Skip</button>
+  <span class="bar"><i id="fill"></i></span>
+  <span id="problem" role="alert"></span>
+</div></footer>
+<script>
+const $ = id => document.getElementById(id)
+let answers = [], at = 0
+const add = (parent, tag, text) => { const el = document.createElement(tag); el.textContent = text; parent.append(el); return el }
+
+function show() {
+  const a = answers[at]
+  const done = answers.filter(x => x.mark !== null).length
+  $('count').textContent = done === answers.length ? `All ${done} marked. You can close this page.` : `Answer ${at + 1} of ${answers.length}, ${done} marked`
+  $('fill').style.width = `${done / answers.length * 100}%`
+  $('ask').textContent = a.ask
+  $('answer').textContent = a.answer
+  $('expect').textContent = a.expect
+  $('earlier').hidden = !a.history.length
+  $('earlier').replaceChildren()
+  a.history.forEach((text, i) => add($('earlier'), 'p', `${i % 2 ? 'Chatbot' : 'Visitor'}: ${text}`))
+  $('given').replaceChildren()
+  const given = [...(a.passages ?? []).map(p => [p.title, p.text]), ...(a.facts ? [['Known links between projects, tools and results', a.facts]] : [])]
+  if (!given.length) add($('given'), 'p', a.passages ? 'Nothing. It found no passage close enough.' : 'It did not say. Judge the answer against what a right answer should do.')
+  for (const [i, [title, text]] of given.entries()) { const d = add($('given'), 'details', ''); d.open = i === 0; add(d, 'summary', title); add(d, 'p', text) }
+  $('right').setAttribute('aria-pressed', a.mark === true)
+  $('wrong').setAttribute('aria-pressed', a.mark === false)
+  $('back').disabled = at === 0
+  $('skip').disabled = at === answers.length - 1
+  scrollTo(0, 0)
+}
+
+async function mark(right) {
+  const a = answers[at], value = a.mark === right ? null : right
+  try {
+    const r = await fetch('mark', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AnswerCheck': 'mark' }, body: JSON.stringify({ key: a.key, right: value }) })
+    if (!r.ok) throw new Error()
+    $('problem').textContent = ''
+  } catch { $('problem').textContent = 'That mark was not saved. Check that answercheck is still running, then try again.'; return }
+  a.mark = value
+  if (value !== null && at < answers.length - 1) at++
+  show()
+}
+const go = by => { at = Math.min(answers.length - 1, Math.max(0, at + by)); show() }
+
+$('right').onclick = () => mark(true)
+$('wrong').onclick = () => mark(false)
+$('back').onclick = () => go(-1)
+$('skip').onclick = () => go(1)
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+  const act = { r: () => mark(true), w: () => mark(false), arrowleft: () => go(-1), arrowright: () => go(1) }[e.key.toLowerCase()]
+  if (act && answers.length) { e.preventDefault(); act() }
+})
+fetch('answers').then(r => r.json()).then(d => {
+  answers = d.answers
+  $('suite').textContent = `${d.suite}, run “${d.run}”`
+  if (!answers.length) { $('ask').textContent = 'This run has no answers to mark.'; return }
+  at = Math.max(0, answers.findIndex(a => a.mark === null))
+  show()
+})
+</script>
+</body>
+</html>
